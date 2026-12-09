@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retrouve mon tel</title>
+<meta name="theme-color" content="#3A1619">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sonner">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --night: #3A1619; --panel: #4D2024; --line: #6B3439;
+    --beam: #FFC93C; --text: #F2F5F9; --muted: #BD9396; --ok: #5CD6A0; --alert: #FFB37A;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--night); color: var(--text);
+    font-family: "Sora", "Segoe UI", system-ui, sans-serif; line-height: 1.5;
+    display: flex; justify-content: center;
+  }
+  main { width: 100%; max-width: 30rem; padding: 2.5rem 1.25rem 3rem; }
+  h1 { font-weight: 800; font-size: 1.75rem; margin: 0 0 1.75rem; }
+  h2 { font-weight: 600; font-size: 1.1rem; margin: 2.5rem 0 .75rem; }
+  p.hint { color: var(--muted); font-size: .9rem; margin: .25rem 0 0; }
+
+  .device { background: var(--panel); border-radius: 1.5rem; padding: 1.5rem; text-align: center; }
+  .device + .device { margin-top: 1rem; }
+  .device .name { font-weight: 600; font-size: 1.15rem; }
+  .device .code { color: var(--muted); letter-spacing: .08em; font-size: .9rem; }
+
+  .beacon {
+    position: relative; width: 11rem; height: 11rem; margin: 1.5rem auto 1rem;
+    border-radius: 50%; border: 0; background: var(--beam); color: var(--night);
+    font: 800 1.35rem "Sora", "Segoe UI", sans-serif; cursor: pointer;
+  }
+  .beacon::before, .beacon::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    border: 3px solid var(--beam); opacity: 0; pointer-events: none;
+  }
+  .beacon.ringing { background: var(--text); }
+  .beacon.ringing::before { animation: wave 1.6s linear infinite; }
+  .beacon.ringing::after { animation: wave 1.6s linear .8s infinite; }
+  @keyframes wave { from { transform: scale(1); opacity: .9; } to { transform: scale(1.7); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .beacon.ringing::before, .beacon.ringing::after { animation: none; } }
+  .beacon:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--text); outline-offset: 4px; }
+  .beacon:disabled { opacity: .6; cursor: wait; }
+
+  .msg { min-height: 1.5em; font-size: .95rem; }
+  .msg.ok { color: var(--ok); } .msg.err { color: var(--alert); }
+  .remove { background: none; border: 0; color: var(--muted); font: inherit; font-size: .85rem;
+            text-decoration: underline; cursor: pointer; margin-top: .5rem; }
+
+  form { background: var(--panel); border-radius: 1.5rem; padding: 1.5rem; }
+  label { display: block; font-size: .9rem; color: var(--muted); margin-top: 1rem; }
+  label:first-child { margin-top: 0; }
+  input {
+    width: 100%; margin-top: .35rem; padding: .8rem 1rem; border-radius: .9rem;
+    border: 1.5px solid var(--line); background: var(--night); color: var(--text);
+    font: 600 1.1rem "Sora", "Segoe UI", sans-serif;
+  }
+  input#code { letter-spacing: .12em; text-transform: uppercase; }
+  .primary {
+    width: 100%; margin-top: 1.25rem; padding: .9rem; border: 0; border-radius: 2rem;
+    background: var(--beam); color: var(--night); font: 600 1rem "Sora", "Segoe UI", sans-serif; cursor: pointer;
+  }
+  .err-field { color: var(--alert); font-size: .85rem; min-height: 1.2em; margin-top: .35rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Retrouve mon tel</h1>
+  <section id="list" aria-live="polite"></section>
+
+  <h2 id="addTitle">Ajouter un appareil</h2>
+  <form id="add" autocomplete="off">
+    <label for="code">Code affiché dans l'app du téléphone
+      <input id="code" maxlength="8" placeholder="K7M-2QX" required>
+    </label>
+    <div class="err-field" id="codeErr"></div>
+    <label for="name">Nom
+      <input id="name" maxlength="30" placeholder="Mon téléphone">
+    </label>
+    <button class="primary" type="submit">Ajouter</button>
+  </form>
+  <p class="hint" id="hint">Le code est retenu par ce navigateur : tu n'auras plus à le taper.</p>
+</main>
+
+<script>
+const SERVER = "https://ntfy.sh";
+const KEY = "retrouve-mon-tel.devices";
+// Stockage : localStorage si le navigateur le permet, sinon mémoire (aperçu intégré, mode privé…).
+let memory = [];
+let persistent = true;
+try { const k = "__test"; localStorage.setItem(k, "1"); localStorage.removeItem(k); } catch { persistent = false; }
+const load = () => {
+  if (!persistent) return memory.slice();
+  try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; }
+};
+const save = d => {
+  memory = d.slice();
+  if (persistent) { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { persistent = false; } }
+};
+const normalize = s => { const c = s.toUpperCase().replace(/[^A-Z0-9]/g, ""); return c.length === 6 ? c : null; };
+const pretty = c => c.slice(0, 3) + "-" + c.slice(3);
+const ringing = new Set();
+
+async function send(code, msg) {
+  const r = await fetch(`${SERVER}/rmt-${code.toLowerCase()}`, { method: "POST", body: msg });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+}
+
+function render() {
+  const list = document.getElementById("list");
+  const devices = load();
+  list.innerHTML = "";
+  document.getElementById("addTitle").textContent = devices.length ? "Ajouter un autre appareil" : "Ajouter un appareil";
+  for (const d of devices) {
+    const card = document.createElement("div");
+    card.className = "device";
+    card.innerHTML = `<div class="name"></div><div class="code"></div>
+      <button class="beacon" type="button"></button><div class="msg" role="status"></div>
+      <button class="remove" type="button">Retirer cet appareil</button>`;
+    card.querySelector(".name").textContent = d.name;
+    card.querySelector(".code").textContent = pretty(d.code);
+    const btn = card.querySelector(".beacon"), msg = card.querySelector(".msg");
+    const paint = () => {
+      const on = ringing.has(d.code);
+      btn.textContent = on ? "Arrêter" : "Sonner";
+      btn.classList.toggle("ringing", on);
+    };
+    paint();
+    btn.onclick = async () => {
+      const stop = ringing.has(d.code);
+      btn.disabled = true; msg.className = "msg"; msg.textContent = "Envoi…";
+      try {
+        await send(d.code, stop ? "stop" : "ring");
+        stop ? ringing.delete(d.code) : ringing.add(d.code);
+        msg.className = "msg ok";
+        msg.textContent = stop ? "Sonnerie arrêtée." : "Ça sonne ! Arrêt automatique au bout de 3 minutes.";
+      } catch (e) {
+        msg.className = "msg err";
+        msg.textContent = "Envoi impossible. Vérifie la connexion internet de l'ordinateur.";
+      }
+      btn.disabled = false; paint();
+    };
+    card.querySelector(".remove").onclick = () => {
+      if (confirm(`Retirer « ${d.name} » ?`)) { save(load().filter(x => x.code !== d.code)); render(); }
+    };
+    list.appendChild(card);
+  }
+}
+
+document.getElementById("add").onsubmit = e => {
+  e.preventDefault();
+  const codeInput = document.getElementById("code"), err = document.getElementById("codeErr");
+  const code = normalize(codeInput.value);
+  if (!code) { err.textContent = "Le code fait 6 caractères, par exemple K7M-2QX."; codeInput.focus(); return; }
+  err.textContent = "";
+  const name = document.getElementById("name").value.trim() || "Mon téléphone";
+  const devices = load().filter(x => x.code !== code);
+  devices.push({ name, code });
+  save(devices);
+  e.target.reset();
+  render();
+};
+if (!persistent) {
+  document.getElementById("hint").textContent =
+    "Ce navigateur ne peut pas retenir le code (navigation privée ?). Il faudra le retaper à chaque visite.";
+}
+render();
+</script>
+</body>
+</html>
