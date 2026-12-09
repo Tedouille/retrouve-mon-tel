@@ -3,7 +3,7 @@
 Faire sonner son téléphone Android à distance, à volume maximum, même en mode silencieux.
 
 - **Page web** (PC, tablette, iPhone…) : https://tedouille.github.io/retrouve-mon-tel/
-- **App Android** : télécharger `RetrouveMonTel.apk` dans les [Releases](../../releases).
+- **App Android** : [télécharger RetrouveMonTel.apk](https://tedouille.github.io/retrouve-mon-tel/RetrouveMonTel.apk)
 
 ## Fonctionnement
 
@@ -35,6 +35,7 @@ Depuis l'app, « + Ajouter un appareil » permet de faire sonner le téléphone 
 | Chemin | Rôle |
 |---|---|
 | `index.html`, `manifest.webmanifest`, `icon.svg` | Page web servie par GitHub Pages |
+| `RetrouveMonTel.apk` | App compilée et signée (v2.1) |
 | `android/` | Code de l'app (Java, sans AndroidX ni Gradle) |
 | `android/build.sh` | Compilation et signature de l'APK |
 
