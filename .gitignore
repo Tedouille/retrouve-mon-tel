@@ -1,0 +1,4 @@
+android/out/
+android/android.jar
+*.jks
+*.keystore
