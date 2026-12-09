@@ -1,0 +1,16 @@
+{
+ "name": "Retrouve mon tel",
+ "short_name": "Sonner",
+ "start_url": "./",
+ "display": "standalone",
+ "background_color": "#3A1619",
+ "theme_color": "#3A1619",
+ "icons": [
+  {
+   "src": "icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  }
+ ]
+}
